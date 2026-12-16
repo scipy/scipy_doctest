@@ -29,7 +29,7 @@ class DTConfig:
         The namespace to run examples in.
     check_namespace : dict
         The namespace to do checks in.
-    rndm_markers : set
+    rndm_markers : list
         Additional directives which act like `# doctest: + SKIP`.
     atol : float
     rtol : float
@@ -43,7 +43,7 @@ class DTConfig:
     optionflags : int
         doctest optionflags
         Default is ``NORMALIZE_WHITESPACE | ELLIPSIS | IGNORE_EXCEPTION_DETAIL``
-    stopwords : set
+    stopwords : list
         If an example contains any of these stopwords, do not check the output
         (but do check that the source is valid python).
     pseudocode : list
@@ -51,7 +51,7 @@ class DTConfig:
         is not doctested at all. This is similar to the ``# doctest +SKIP``
         directive. Typical candidates for this list are pseudocode blocks
         ``>>> from example import some_function`` or some such.
-    skiplist : set
+    skiplist : list
         A list of names of objects whose docstrings are known to fail doctesting
         and we like to keep it that way.
     user_context_mgr
@@ -170,9 +170,9 @@ class DTConfig:
 
         # Additional directives which act like `# doctest: + SKIP`
         if rndm_markers is None:
-            rndm_markers = {'# random', '# Random',
+            rndm_markers = ['# random', '# Random',
                             '#random', '#Random',
-                            "# may vary"}
+                            "# may vary"]
         self.rndm_markers = rndm_markers
         self.atol, self.rtol = atol, rtol
         self.strict_check = strict_check
@@ -187,25 +187,25 @@ class DTConfig:
         ### DTFinder/DTParser configuration ###
         # ignore examples which contain any of these stopwords
         if stopwords is None:
-            stopwords = {'plt.', '.hist', '.show', '.ylim', '.subplot(',
+            stopwords = ['plt.', '.hist', '.show', '.ylim', '.subplot(',
                  'set_title', 'imshow', 'plt.show', '.axis(', '.plot(',
                  '.bar(', '.title', '.ylabel', '.xlabel', 'set_ylim', 'set_xlim',
                  '# reformatted', '.set_xlabel(', '.set_ylabel(', '.set_zlabel(',
                  '.set(xlim=', '.set(ylim=', '.set(xlabel=', '.set(ylabel=', '.xlim(',
                  'ax.set(', '.text(',
-            }
+            ]
         self.stopwords = stopwords
 
         if pseudocode is None:
-            pseudocode = set()
+            pseudocode = []
         self.pseudocode = pseudocode
 
         # these names are known to fail doctesting and we like to keep it that way
         # e.g. sometimes pseudocode is acceptable etc
         if skiplist is None:
-            skiplist = set(['scipy.special.sinc',  # comes from numpy
-                            'scipy.misc.who',  # comes from numpy
-                            'scipy.optimize.show_options', ])
+            skiplist = ['scipy.special.sinc',  # comes from numpy
+                        'scipy.misc.who',  # comes from numpy
+                        'scipy.optimize.show_options', ]
         self.skiplist = skiplist
 
         #### User configuration
@@ -620,7 +620,7 @@ class DTFinder(doctest.DocTestFinder):
         if globs is None:
             globs = dict(self.config.default_namespace)
         # XXX: does this make similar checks in testmod/testfile duplicate?
-        if module not in self.config.skiplist:
+        if module not in set(self.config.skiplist):
             tests = super().find(obj, name, module, globs, extraglobs)
 
             if inspect.isclass(obj):
@@ -667,9 +667,9 @@ class DTParser(doctest.DocTestParser):
 
         TODO: document the differences between stopwords, pseudocode and +SKIP.
         """
-        stopwords = self.config.stopwords
-        pseudocode = self.config.pseudocode
-        rndm_markers = self.config.rndm_markers
+        stopwords = set(self.config.stopwords)
+        pseudocode = set(self.config.pseudocode)
+        rndm_markers = set(self.config.rndm_markers)
 
         SKIP = doctest.OPTIONFLAGS_BY_NAME['SKIP']
         keep_skipping_this_block = False

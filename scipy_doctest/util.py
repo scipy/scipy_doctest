@@ -234,6 +234,8 @@ def get_public_objects(module, skiplist=None):
     """
     if skiplist is None:
         skiplist = set()
+    else:
+        skiplist = set(skiplist)
 
     all_list, _, _ = get_all_list(module)
 

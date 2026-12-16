@@ -1,4 +1,4 @@
-from ..impl import DTConfig, DTParser
+from ..impl import DTChecker, DTConfig, DTParser
 
 
 def test_parser_default_config():
@@ -31,3 +31,33 @@ def test_config_nocopy():
     config = DTConfig()
     parser = DTParser(config)
     assert parser.config is config
+
+
+def test_dtconfig_list_attributes():
+    config = DTConfig()
+    for attr in ('rndm_markers', 'stopwords', 'pseudocode', 'skiplist'):
+        assert isinstance(getattr(config, attr), list)
+
+    config.rndm_markers += ['# uninitialized']
+    config.stopwords += ['my_stopword']
+    config.pseudocode += ['my_pseudocode']
+    config.skiplist += ['my_module.my_func']
+
+    assert '# uninitialized' in config.rndm_markers
+    assert 'my_stopword' in config.stopwords
+    assert 'my_pseudocode' in config.pseudocode
+    assert 'my_module.my_func' in config.skiplist
+
+    parser = DTParser(config)
+    examples = parser.get_examples(">>> x = 1  # uninitialized\n1\n")
+    assert len(examples) == 1
+    assert examples[0].want == "1\n  # _ignore\n"
+
+    stop_examples = parser.get_examples(">>> my_stopword()\n1\n")
+    assert stop_examples[0].want == "1\n  # _ignore\n"
+
+    pseudo_examples = parser.get_examples(">>> my_pseudocode()\n")
+    assert pseudo_examples[0].options != {}
+
+    checker = DTChecker(config)
+    assert checker.check_output("42  # uninitialized", "99", 0)
