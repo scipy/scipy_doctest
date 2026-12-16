@@ -252,20 +252,20 @@ from scipy_doctest.conftest import dt_config   # a DTConfig instance with defaul
 and then
 
 ```
-dt_config.rndm_markers = {'# unintialized'}
+dt_config.rndm_markers = ['# unintialized']
 
-dt_config.stopwords = {'plt.', 'plt.hist', 'plt.show'}
+dt_config.stopwords = ['plt.', 'plt.hist', 'plt.show']
 
 dt_config.local_resources = {
     'scipy_doctest.tests.local_file_cases.local_files': ['scipy_doctest/tests/local_file.txt'],
     'scipy_doctest.tests.local_file_cases.sio': ['scipy_doctest/tests/octave_a.mat']
 }
 
-dt_config.skiplist = {
+dt_config.skiplist = [
     'scipy.special.sinc',
     'scipy.misc.who',
     'scipy.optimize.show_options'
-}
+]
 ```
 
 If you don't set these attributes, the [default settings](https://github.com/scipy/scipy_doctest/blob/58ff06a837b7bff1dbac6560013fc6fd07952ae2/scipy_doctest/impl.py#L94) of the attributes are used.

@@ -64,9 +64,11 @@ def find_doctests(module, strategy=None,
 
     finder = DTFinder(exclude_empty=exclude_empty, config=config)
 
+    skiplist = set(config.skiplist)
+
     if strategy is None:
         tests = finder.find(module, name, globs=globs, extraglobs=extraglobs)
-        tests = [t for t in tests if t.name not in config.skiplist]
+        tests = [t for t in tests if t.name not in skiplist]
         return tests
 
     if strategy == "api":
@@ -74,7 +76,7 @@ def find_doctests(module, strategy=None,
         with config.user_context_mgr():
             # user_context_mgr may want to e.g. filter warnings on imports?
             (items, names), failures = get_public_objects(module,
-                                                          skiplist=config.skiplist)
+                                                          skiplist=skiplist)
         if failures:
             mesg = "\n".join([_[2] for _ in failures])
             raise ValueError(mesg)
@@ -111,7 +113,7 @@ def find_doctests(module, strategy=None,
 
     # If the skiplist contains methods of objects, their doctests may have been
     # left in the `tests` list. Remove them.
-    tests = [t for t in tests if t.name not in config.skiplist]
+    tests = [t for t in tests if t.name not in skiplist]
     return tests
 
 
