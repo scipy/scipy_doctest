@@ -286,6 +286,33 @@ def rank_3_array_repr():
     """
 
 
+def masked_array_in_namedtuple():
+    """Masked arrays hiding within namedtuples, cf gh-149.
+
+    >>> import numpy.ma as ma
+    >>> from collections import namedtuple
+    >>> x = ma.array([1.0/3, 2.0/3, -10.0, 52.0], mask=[0, 0, 1, 0])
+    >>> Data = namedtuple('Data', ['student', 'scores'])
+    >>> record = Data(student='Rose', scores=x)
+    >>> record
+    Data(student='Rose',
+         scores=masked_array(data=[0.333, 0.667, --, 52.],
+                             mask=[False, False, True, False],
+                       fill_value=1e+20))
+
+    >>> from scipy import stats
+    >>> y = ma.array([1.0/3, 2.0/3, 1.0, -10.0], mask=[0, 0, 0, 1])
+    >>> stats.mstats.describe(y)
+    DescribeResult(nobs=3,
+                   minmax=(masked_array(data=0.333, mask=False, fill_value=1e+20),
+                           masked_array(data=1.0, mask=False, fill_value=1e+20)),
+                   mean=0.667,
+                   variance=0.074,
+                   skewness=masked_array(data=0., mask=False, fill_value=1e+20),
+                   kurtosis=-1.5)
+    """
+
+
 # This is used by test_testmod.py::test_public_object_discovery
 # While in test we only need __all__ to be not empty, let's make it correct, too.
 __all__ = [x for x in vars().keys() if not x.startswith("_")]

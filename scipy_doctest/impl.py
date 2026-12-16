@@ -1,4 +1,8 @@
+import ast
+import builtins
+import io
 import re
+import tokenize
 import warnings
 import inspect
 import doctest
@@ -227,25 +231,171 @@ class DTConfig:
         self.pytest_extra_requires = pytest_extra_requires or {}
 
 
-def try_convert_namedtuple(got):
+_SKIP_TOKEN_TYPES = frozenset({
+    tokenize.NL,
+    tokenize.NEWLINE,
+    tokenize.COMMENT,
+    tokenize.INDENT,
+    tokenize.DEDENT,
+    tokenize.ENCODING,
+    tokenize.ENDMARKER,
+})
+
+
+def _is_namedtuple_call(node, known_names):
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id not in known_names
+        and not node.args
+        and bool(node.keywords)
+        and all(kw.arg is not None for kw in node.keywords)
+    )
+
+
+def try_convert_namedtuple(got, known_names=None):
     """
     Converts a string representation of a named tuple into a plain tuple.
 
     Suppose that "got" is smth like MoodResult(statistic=10, pvalue=0.1).
     Then convert it to the tuple (10, 0.1), so that can later compare tuples.
     """
-
-    num = got.count('=')
-    if num == 0:
-        # not a nameduple, bail out
+    if '=' not in got:
+        # not a namedtuple, bail out
         return got
-    regex = (r'[\w\d_]+\(' +
-             ', '.join([r'[\w\d_]+=(.+)']*num) +
-             r'\)')
-    grp = re.findall(regex, " ".join(got.split()))
-    # fold it back to a tuple
-    got_again = '(' + ', '.join(grp[0]) + ')'
-    return got_again
+    if known_names is None:
+        known_names = set(dir(builtins)) | set(DTConfig().check_namespace)
+
+    cleaned = (
+        got.replace('<BLANKLINE>', '')
+        .replace('\r\n', '\n')
+        .replace('\r', '\n')
+        .strip()
+    )
+    try:
+        tree = ast.parse(cleaned, mode='eval')
+    except SyntaxError:
+        return got
+
+    lines = io.StringIO(cleaned, newline='\n').readlines()
+    line_offsets = [0]
+    for line in lines:
+        line_offsets.append(line_offsets[-1] + len(line))
+
+    nt_calls = {}
+    for node in ast.walk(tree):
+        if _is_namedtuple_call(node, known_names):
+            line = lines[node.func.lineno - 1]
+            char_col = len(
+                line.encode('utf-8')[:node.func.col_offset].decode('utf-8')
+            )
+            nt_calls[(node.func.lineno, char_col)] = len(node.keywords)
+
+    if not nt_calls:
+        return got
+
+    try:
+        tokens = list(
+            tokenize.generate_tokens(io.StringIO(cleaned, newline='\n').readline)
+        )
+    except tokenize.TokenError:
+        return got
+
+    def pos_to_idx(pos):
+        row, col = pos
+        return line_offsets[row - 1] + col
+
+    edits = []
+    stack = []
+    next_lparen_nt = None
+
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok.type in _SKIP_TOKEN_TYPES:
+            i += 1
+            continue
+
+        if tok.type == tokenize.NAME and tok.start in nt_calls:
+            j = i + 1
+            while j < len(tokens) and tokens[j].type in _SKIP_TOKEN_TYPES:
+                j += 1
+            if (
+                j < len(tokens)
+                and tokens[j].type == tokenize.OP
+                and tokens[j].string == '('
+            ):
+                edits.append((pos_to_idx(tok.start), pos_to_idx(tok.end), ''))
+                next_lparen_nt = nt_calls[tok.start]
+            i += 1
+            continue
+
+        if tok.type == tokenize.OP and tok.string in '([{':
+            if tok.string == '(' and next_lparen_nt is not None:
+                stack.append({
+                    'is_nt': True,
+                    'num_kw': next_lparen_nt,
+                    'awaiting_kw': True,
+                    'last_sig': None,
+                })
+                next_lparen_nt = None
+            else:
+                if stack and stack[-1]['is_nt']:
+                    stack[-1]['last_sig'] = tok.string
+                stack.append({'is_nt': False})
+            i += 1
+            continue
+
+        if tok.type == tokenize.OP and tok.string in ')]}':
+            frame = stack.pop()
+            if (
+                frame['is_nt']
+                and frame['num_kw'] == 1
+                and frame['last_sig'] != ','
+            ):
+                edits.append((pos_to_idx(tok.start), pos_to_idx(tok.end), ',)'))
+            if stack and stack[-1]['is_nt']:
+                stack[-1]['last_sig'] = tok.string
+            i += 1
+            continue
+
+        if stack and stack[-1]['is_nt']:
+            frame = stack[-1]
+            if frame['awaiting_kw'] and tok.type == tokenize.NAME:
+                j = i + 1
+                while j < len(tokens) and tokens[j].type in _SKIP_TOKEN_TYPES:
+                    j += 1
+                if (
+                    j < len(tokens)
+                    and tokens[j].type == tokenize.OP
+                    and tokens[j].string == '='
+                ):
+                    edits.append(
+                        (pos_to_idx(tok.start), pos_to_idx(tokens[j].end), '')
+                    )
+                    frame['awaiting_kw'] = False
+                    frame['last_sig'] = None
+                    i = j + 1
+                    continue
+            if tok.type == tokenize.OP and tok.string == ',':
+                frame['awaiting_kw'] = True
+                frame['last_sig'] = ','
+            else:
+                frame['last_sig'] = tok.string
+
+        i += 1
+
+    if not edits:
+        return got
+
+    out = []
+    pos = 0
+    for start, end, repl in sorted(edits):
+        out.append(cleaned[pos:start])
+        out.append(repl)
+        pos = end
+    out.append(cleaned[pos:])
+    return ''.join(out)
 
 
 def try_convert_printed_array(got):
@@ -408,12 +558,15 @@ class DTChecker(doctest.OutputChecker):
             # MoodResult(statistic=10, pvalue=0.1).
             # Then convert the latter to the tuple (10, 0.1),
             # and then compare the tuples.
+            known_names = set(ns) | set(dir(builtins))
             try:
-                got_again = try_convert_namedtuple(got)
-                want_again = try_convert_namedtuple(want)
+                got_again = try_convert_namedtuple(got, known_names=known_names)
+                want_again = try_convert_namedtuple(want, known_names=known_names)
             except Exception:
                 return False
             else:
+                if want_again == want and got_again == got:
+                    return False
                 return self.check_output(want_again, got_again, optionflags)
 
         # Validate data type if list or tuple
