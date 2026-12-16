@@ -1,14 +1,15 @@
-import io
-
 import doctest
+import io
+from collections import namedtuple
 
+import numpy.ma as ma
 import pytest
 
-from . import (failure_cases as module,
-               finder_cases as finder_module,
-               module_cases)
-from .. import DTFinder, DTRunner, DebugDTRunner, DTConfig
-
+from .. import DebugDTRunner, DTChecker, DTConfig, DTFinder, DTRunner
+from ..impl import try_convert_namedtuple
+from . import failure_cases as module
+from . import finder_cases as finder_module
+from . import module_cases
 
 ### Smoke test DTRunner methods. Mainly to check that they are runnable.
 
@@ -102,3 +103,48 @@ class TestCheckerDropIn:
         with pytest.raises(doctest.DocTestFailure):
             for t in tests:
                 runner.run(t)
+
+
+def test_try_convert_namedtuple():
+    assert try_convert_namedtuple("MoodResult(statistic=10, pvalue=0.1)") == "(10, 0.1)"
+    assert try_convert_namedtuple("Single(val=42)") == "(42,)"
+    assert try_convert_namedtuple("Single(val=42,)") == "(42,)"
+    assert (
+        try_convert_namedtuple("DescribeResult(nobs=10, minmax=(0, 9), mean=4.5)")
+        == "(10, (0, 9), 4.5)"
+    )
+    assert try_convert_namedtuple("Res(a=(1,), b=((2, 3), (4,)))") == (
+        "((1,), ((2, 3), (4,)))"
+    )
+    assert try_convert_namedtuple("dict(a=1, b=2)") == "dict(a=1, b=2)"
+    assert try_convert_namedtuple("x = 1") == "x = 1"
+    assert try_convert_namedtuple(
+        "Outer(a=1.0, b=Inner(x=0.5, y=masked_array(data=[1.0, nan], "
+        "mask=[False, True], fill_value=1e+20)))"
+    ) == (
+        "(1.0, (0.5, masked_array(data=[1.0, nan], "
+        "mask=[False, True], fill_value=1e+20)))"
+    )
+
+
+def test_masked_array_in_namedtuple_checker():
+    checker = DTChecker()
+    Data = namedtuple('Data', ['student', 'scores'])
+    x = ma.array([1.0 / 3, 2.0 / 3, -10.0, 52.0], mask=[0, 0, 1, 0])
+    got = repr(Data(student='Rose', scores=x))
+
+    want_ok = (
+        "Data(student='Rose',\n"
+        "     scores=masked_array(data=[0.333, 0.667, --, 52.],\n"
+        "                         mask=[False, False, True, False],\n"
+        "                   fill_value=1e+20))"
+    )
+    assert checker.check_output(want_ok, got, 0)
+
+    want_bad = (
+        "Data(student='Rose',\n"
+        "     scores=masked_array(data=[0.999, 0.667, --, 52.],\n"
+        "                         mask=[False, False, True, False],\n"
+        "                   fill_value=1e+20))"
+    )
+    assert not checker.check_output(want_bad, got, 0)
