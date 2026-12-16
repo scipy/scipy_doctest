@@ -66,23 +66,29 @@ skips the example entirely, while these additional markers only skip checking
 the output. Thus the example source needs to be valid python code still.
 
 - A user-configurable list of _stopwords_. If an example contains a stopword,
-  it is checked to be valid python, but the output is not checked. This can
-  be useful e.g. for not littering the documentation with the output of
+  it is checked to be valid python, but the output is not checked. This behaves
+  like `# may vary`, except that `stopwords` are kept in the tool configuration
+  (`DTConfig.stopwords`) so they do not clutter docstrings. For example, this
+  avoids littering documentation with the output of
   `import matplotlib.pyplot as plt; plt.xlim([2.3, 4.5])`.
 
 - A user-configurable list of _pseudocode_ markers. If an example contains one
-  of these markers, it is considered pseudocode and is not checked.
+  of these markers, it is considered pseudocode and is not checked. This behaves
+  like `# doctest: +SKIP`, except that `pseudocode` markers are kept in the tool
+  configuration (`DTConfig.pseudocode`) instead of in docstrings.
   This is useful for `from example import some_functions` and similar stanzas.
 
 - A `# doctest: +SKIPBLOCK` option flag to skip whole blocks of pseudocode. Here
   a 'block' is a sequence of doctest examples without any intervening text.
 
-- _Doctest discovery_ is somewhat more flexible then the standard library
+- _Doctest discovery_ is more flexible than the standard library
   `doctest` module. Specifically, one can use `testmod(module, strategy='api')`
-  to only examine public objects of a module. This is helpful for complex
-  packages, with non-trivial internal file structure. Alternatively, the default
-  value of `strategy=None` is equivalent to the standard `doctest` module
-  behavior.
+  or `find_doctests(module, strategy='api')` to only examine public objects of a
+  module, or pass `--doctest-collect=api` to the pytest plugin. This is helpful
+  for complex packages with non-trivial internal file structure; see
+  [Doctest collection strategies](#doctest-collection-strategies) for details.
+  Alternatively, the default value of `strategy=None` is equivalent to the
+  standard `doctest` module behavior.
 
 - _User configuration_. Essentially all aspects of the behavior are user
   configurable via a `DTConfig` instance attributes. See the `DTConfig`
@@ -141,15 +147,17 @@ or
 $ pytest --pyargs <your-package> --doctest-modules
 ```
 
-By default, all doctests are collected. To only collect public objects, `strategy="api"`,
+By default, all doctests are collected. To only collect public objects (`strategy="api"`),
 use the command flag
 
 ```bash
 $ pytest --pyargs <your-package> --doctest-modules --doctest-collect=api
 ```
 
-See [More fine-grained control](#more-fine-grained-control) section
-for details on how to customize the behavior.
+See [Doctest collection strategies](#doctest-collection-strategies) for how
+`--doctest-collect=api` determines which objects are public, and
+[More fine-grained control](#more-fine-grained-control) for details on how to
+customize the behavior.
 
 **NOTE** In versions 1.x, `pytest --doctest-modules` was only collecting doctests, and
 skipped 'regular' unit tests. This differed from the vanilla `pytest` behavior, which
@@ -214,17 +222,18 @@ classes
 
 | Class       | `doctest` analog |
 | ----------- | ---------------- |
-| `DTChecker` | `DocTestChecker` |
+| `DTChecker` | `OutputChecker`  |
 | `DTParser`  | `DocTestParser`  |
 | `DTRunner`  | `DocTestRunner`  |
 | `DTFinder`  | `DocTestFinder`  |
-| `DTContext` | --               |
+| `DTConfig`  | --               |
 
-The `DTContext` class is just a bag class which holds various configuration
-settings as attributes. An instance of this class is passed around, so user
-configuration is simply creating an instance, overriding an attribute and
-passing the instance to `testmod` or constructors of `DT*` objects. Defaults
-are provided, based on a long-term usage in SciPy.
+Each `DT*` class differs from its standard library `doctest` counterpart by
+accepting a `config` (`DTConfig`) instance. The `DTConfig` class is a bag class
+which holds various configuration settings as attributes. An instance of this
+class is passed around, so user configuration consists of creating an instance,
+overriding an attribute, and passing the instance to `testmod` or constructors
+of `DT*` objects. Defaults are provided based on long-term usage in SciPy.
 
 See the [DTConfig docstring](https://github.com/scipy/scipy_doctest/blob/main/scipy_doctest/impl.py#L24)
 for the full set of attributes that allow you to fine-tune your doctesting experience.
@@ -359,6 +368,8 @@ Note that installed packages are no different:
 ```
 $ pytest --pyargs scipy --doctest-modules --ignore=/path/to/installed/scipy/_lib
 ```
+
+(doctest-collection-strategies)=
 
 #### _Doctest collection strategies_
 

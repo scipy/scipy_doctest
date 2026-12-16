@@ -20,12 +20,12 @@ def find_doctests(module, strategy=None,
 
     Parameters
     ----------
-    m : module
-        The base module to look into
+    module : module
+        The base module to look into.
     strategy : str or list of objects, optional
         The strategy to use to find doctests.
-        If "public", look into public, non-deprecated objects in the module.
-        If a list of objects, only look into the docstring of these objects
+        If ``"api"``, look into public, non-deprecated objects in the module.
+        If a list of objects, only look into the docstrings of these objects.
         If None, use the standard `doctest` behavior.
         Default is None.
     name : str, optional
@@ -40,8 +40,8 @@ def find_doctests(module, strategy=None,
     extraglobs : dict, optional
         Comes from the stdlib `doctest` module. See Notes.
         Default is None.
-    config
-        A `DTConfig` instance
+    config : DTConfig, optional
+        A `DTConfig` instance controlling doctest discovery and parsing.
 
     Returns
     -------
@@ -49,6 +49,11 @@ def find_doctests(module, strategy=None,
         A list of `doctest.DocTest` s that are defined by the module docstring,
         and by its contained objects’ docstrings. The selection is controlled
         by the `strategy` argument.
+
+    See Also
+    --------
+    DTFinder : Underlying `doctest.DocTestFinder` subclass used for discovery.
+    testmod : High-level driver to find and run doctests in a module.
 
     Notes
     -----
@@ -167,8 +172,8 @@ def testmod(m=None, name=None, globs=None, verbose=None,
         If a list of objects, only look into the docstring of these objects
         If None, use the standard `doctest` behavior.
         Default is None.
-    config : a DTConfig instance, optional
-        Various configuration options. See the `DTconfig` docstring for details.
+    config : DTConfig, optional
+        Various configuration options. See the `DTConfig` docstring for details.
 
     Returns
     -------
@@ -180,7 +185,7 @@ def testmod(m=None, name=None, globs=None, verbose=None,
     Examples
     --------
     >>> from scipy import constants
-    >>> from scpdt import testmod
+    >>> from scipy_doctest import testmod
     >>> result, history = testmod(constants, strategy='api')
     >>> result
     TestResults(failed=0, attempted=25)
@@ -282,8 +287,8 @@ def testfile(filename, module_relative=True, name=None, package=None,
     module_relative: bool, optional
         Whether the file name is relative to a module or a package.
         This parameter is similar to the `doctest.testfile` parameter.
-        If True, then `filename` speficies a module-relative path (if `package`
-        is specified, then its relative to that package).
+        If True, then `filename` specifies a module-relative path (if `package`
+        is specified, then it is relative to that package).
         If False, then `filename` specifies an absolute path or a path relative
         to the current working directory.
         See `doctest.testfile` documentation for details.
@@ -327,8 +332,8 @@ def testfile(filename, module_relative=True, name=None, package=None,
     encoding : str, optional
         Encoding to use when converting the `testfile` to unicode.
         Default is 'utf-8'.
-    config : a DTConfig instance, optional
-        Various configuration options. See the `DTconfig` docstring for details.
+    config : DTConfig, optional
+        Various configuration options. See the `DTConfig` docstring for details.
 
     Returns
     -------
@@ -336,6 +341,11 @@ def testfile(filename, module_relative=True, name=None, package=None,
         `result` is a namedtuple ``TestResult(failed, attempted)``
         `history` is a dict with details of which objects were examined (the
         keys are object names and values are individual objects' ``TestResult`` s)
+
+    Notes
+    -----
+    The signature is made to be consistent with `doctest.testfile`, differing
+    by accepting a `config` (`DTConfig`) instance.
     """
     # initial configuration
     if config is None:
@@ -423,8 +433,8 @@ def run_docstring_examples(f, globs=None, verbose=False, name='NoName',
         `doctest` module optionflags for checking examples. See the stdlib
         `doctest` module documentation for details.
         Default is to use `config.optionflags`.
-    config : a DTConfig instance, optional
-        Various configuration options. See the `DTconfig` docstring for details.
+    config : DTConfig, optional
+        Various configuration options. See the `DTConfig` docstring for details.
     """
     if config is None:
         config = DTConfig()

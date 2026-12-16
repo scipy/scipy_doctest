@@ -19,7 +19,7 @@ SKIPBLOCK = doctest.register_optionflag('SKIPBLOCK')
 class DTConfig:
     """A bag class to collect various configuration bits.
 
-    If an attribute is None, helpful defaults are subsituted. If defaults
+    If an attribute is None, helpful defaults are substituted. If defaults
     are not sufficient, users should create an instance of this class,
     override the desired attributes and pass the instance to `testmod`.
 
@@ -580,8 +580,11 @@ class DTFinder(doctest.DocTestFinder):
     """
     A drop-in replacement for `doctest.DocTestFinder` with helpful defaults.
 
-    Parameters:
-    -----------
+    Differs from `doctest.DocTestFinder` by accepting a `DTConfig` instance
+    to control discovery and parsing.
+
+    Parameters
+    ----------
     verbose : bool, optional
         If `True`, enables verbose output during doctest discovery.
     parser : doctest.DocTestParser, optional
@@ -591,7 +594,13 @@ class DTFinder(doctest.DocTestFinder):
     exclude_empty : bool, default=True
         Whether to exclude objects that have no doctests.
     config : DTConfig, optional
-        A configuration object controlling doctest behavior; a default instance is used if not provided.
+        A configuration object controlling doctest behavior; a default instance
+        is used if not provided.
+
+    See Also
+    --------
+    scipy_doctest.frontend.find_doctests : High-level doctest discovery helper
+        supporting ``strategy='api'`` and explicit object lists.
 
     """
 
@@ -661,11 +670,15 @@ class DTParser(doctest.DocTestParser):
         --------------
         This function is used (read the source!) in
         `doctest.DocTestParser().get_doctests(...)`. Over there, `self.parse`
-        splits the input string into into a list of `Examples` and intervening
-        text strings. `get_examples` method selects `Example`s from this list.
+        splits the input string into a list of `Examples` and intervening
+        text strings. `get_examples` selects `Example`s from this list.
         Here we inject our logic for filtering out stopwords and pseudocode.
 
-        TODO: document the differences between stopwords, pseudocode and +SKIP.
+        Notes
+        -----
+        `stopwords` and `rndm_markers` still execute the example source as valid
+        Python and only skip checking its output (like ``# may vary``), whereas
+        `pseudocode` skips the example without executing it (like ``# doctest: +SKIP``).
         """
         stopwords = self.config.stopwords
         pseudocode = self.config.pseudocode
